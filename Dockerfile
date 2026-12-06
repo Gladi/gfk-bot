@@ -14,4 +14,7 @@ COPY . .
 # botcore (gemeinsamer Code, Git-Submodul bot-core)
 ENV PYTHONPATH=/app/bot-core
 
+# Nicht als root laufen (docker-compose setzt denselben Benutzer)
+USER 1001:1001
+
 CMD ["python", "-u", "-m", "gfk.main"]
