@@ -377,8 +377,13 @@ class LeftAllianceTests(unittest.TestCase):
     def test_no_permission(self):
         top = _LMember(2, "[GFK] Kestrel_77", [601], forbidden=True)
         chan = self.run_sync(7272, [(top, "Kestrel_77", 33)], [(11, "McRunner")])
-        self.assertEqual((top.nick, [r.id for r in top.roles]), ("[GFK] Kestrel_77", [601]))
+        # Nickname darf der Bot nicht ändern - die Rolle wird trotzdem zurückgestuft, die Führung bekommt einen Hinweis
+        self.assertEqual((top.nick, [r.id for r in top.roles]), ("[GFK] Kestrel_77", [604]))
         self.assertTrue(any(isinstance(x, str) and "darf" in x for x in chan.sent))
+
+    def test_oversized_page_is_rejected(self):
+        r = stfc.Roster()
+        self.assertIsNone(run(r._fetch(_Session((200, "x" * (stfc.MAX_BYTES + 1))))))
 
     def test_too_many_at_once_changes_nothing(self):
         people = [(_LMember(i, f"[GFK] P{i}", [602]), f"P{i}", 100 + i) for i in range(1, 7)]
@@ -404,7 +409,7 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(db.all_notices_sync(a), [])
         self.assertEqual(db.get_config_sync(b), {"x": "1"})
         self.assertEqual(db.all_notices_sync(b), [b])
-        self.assertEqual(db.load_roster_sync(), ([], None))
+        self.assertEqual(db.load_roster_sync(), ([(11, "N", "GFK", "")], 1.0))   # b nutzt die Liste noch
 
     def test_uninstall_removes_own_messages_and_data(self):
         import asyncio
@@ -469,6 +474,18 @@ class _Resp:
 
     async def text(self):
         return self._text
+
+    charset = "utf-8"
+
+    @property
+    def content(self):
+        resp = self
+
+        class _Content:
+            async def read(self, n=-1):
+                data = resp._text.encode()
+                return data if n < 0 else data[:n]
+        return _Content()
 
 
 class _Session:

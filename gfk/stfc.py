@@ -22,6 +22,7 @@ log = logging.getLogger("gfk.stfc")
 
 ALLIANCE_ID = 1913611545            # GFK auf Server 401
 ALLIANCE_TAG = "GFK"
+MAX_BYTES = 5_000_000                   # Allianzseite ist ~100 kB; mehr ist kaputt oder feindlich
 URL = "https://stfc.pro/alliances/{id}"
 USER_AGENT = "GFK-Bot (Discord bot of the GFK alliance; contact via stfc.pro alliance GFK)"
 CACHE_SECONDS = 15 * 60
@@ -128,7 +129,11 @@ class Roster:
                 if resp.status != 200:
                     log.warning("stfc.pro antwortet mit HTTP %s", resp.status)
                     return None
-                html = await resp.text()
+                raw = await resp.content.read(MAX_BYTES + 1)
+                if len(raw) > MAX_BYTES:                 # Schutz gegen eine riesige Antwort
+                    log.warning("stfc.pro: Antwort größer als %d Bytes - verworfen", MAX_BYTES)
+                    return None
+                html = raw.decode(resp.charset or "utf-8", errors="replace")
         except (aiohttp.ClientError, TimeoutError) as exc:
             log.warning("stfc.pro nicht erreichbar: %s", type(exc).__name__)
             return None

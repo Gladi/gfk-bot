@@ -373,7 +373,8 @@ class OnboardingCog(commands.Cog):
         await _reply(interaction, "\n".join(lines))
         if first_time:
             embed = discord.Embed(title=t("verw_new_guest_title"), color=discord.Color.blurple(),
-                                  description=t("verw_new_guest", user=member.mention, nick=nick))
+                                  description=t("verw_new_guest", user=member.mention,
+                                                nick=discord.utils.escape_markdown(nick)))
             if tag == stfc.ALLIANCE_TAG:
                 embed.add_field(name="stfc.pro", value=t("verw_stfc_ok", rank=player.rank or "?") if player
                                 else t("verw_stfc_missing"))
@@ -392,7 +393,8 @@ class OnboardingCog(commands.Cog):
         old = ", ".join(st.ROLE_KEYS[s] for s in st.STATUS_ROLES if s in status)
         await set_status(guild, config, member, "gast", self.bot.user)
         embed = discord.Embed(title=t(f"verw_{why}_title"), color=discord.Color.orange(),
-                              description=t(f"verw_{why}", user=member.mention, nick=nick, old=old))
+                              description=t(f"verw_{why}", user=member.mention,
+                                            nick=discord.utils.escape_markdown(nick), old=old))
         await add_card(guild, member.id, embed=embed, view=status_view(member.id, names.tag_of_nick(nick)))
         await update_unlinked_list(guild)
 
@@ -486,15 +488,23 @@ class OnboardingCog(commands.Cog):
             await notify_verwaltung(guild, t("sync_left_admiral", user=member.mention, name=game_name))
             return
         nick = member.display_name
-        try:
-            if names.tag_of_nick(member.nick) == stfc.ALLIANCE_TAG:
+        blocked = False
+        if names.tag_of_nick(member.nick) == stfc.ALLIANCE_TAG:
+            try:
                 nick = names.nickname(None, game_name)
                 await self._set_nick(member, nick, "GFK-Bot: laut stfc.pro nicht mehr in GFK")
+            except discord.Forbidden:                    # Nickname bleibt - die Rolle trotzdem zurückstufen
+                log.info("Nickname von %s nicht änderbar", member.id)
+                nick, blocked = member.display_name, True
+        try:
             if names.loses_gfk_status(status, None, stfc.ALLIANCE_TAG):
                 await self.demote(guild, config, member, status, nick, "left")
-                return
+                if not blocked:
+                    return
         except discord.Forbidden:
-            log.info("Nickname/Rollen von %s nicht änderbar", member.id)
+            log.info("Rollen von %s nicht änderbar", member.id)
+            blocked = True
+        if blocked:
             await notify_verwaltung(guild, t("sync_left_no_perm", user=member.mention, name=game_name))
             return
         await notify_verwaltung(guild, t("sync_left", user=member.mention, name=game_name, nick=nick))
